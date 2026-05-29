@@ -1,0 +1,15 @@
+{
+  "name": "andy-skills",
+  "owner": {
+    "name": "Chang-Hyun Hong (Andy)",
+    "url": "https://github.com/Chang-Hyun-Hong"
+  },
+  "description": "Andy가 만든 Claude Code 스킬 모음. 필요한 것만 선택 설치.",
+  "plugins": [
+    {
+      "name": "html-visualize",
+      "source": "./plugins/html-visualize",
+      "description": "현재 대화 맥락을 single-file HTML로 시각화해 임시 디렉토리에 저장하고 브라우저로 자동 오픈. Thariq Shihipar 20 카테고리 기반. macOS 기본 동작, HTML_VISUALIZE_DIR/HTML_VISUALIZE_AUTO_OPEN으로 override 가능."
+    }
+  ]
+}
