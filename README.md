@@ -47,7 +47,15 @@ Andy가 만든 [Claude Code](https://docs.claude.com/en/docs/claude-code/overvie
 | `HTML_VISUALIZE_DIR` | `/tmp` | HTML 저장 디렉토리. 영구 보관하려면 `~/html-viz` 같은 경로로 변경. |
 | `HTML_VISUALIZE_AUTO_OPEN` | `1` | `0`이면 브라우저 자동 오픈 생략하고 경로만 출력. |
 
-**OS 지원**: macOS 기본 동작 (`open` 명령 사용). Linux/Windows는 SKILL.md를 fork해 명령 부분 교체 필요.
+**OS 지원**: macOS / Linux / Windows(Git Bash) 자동 감지.
+
+| OS | 기본 temp dir | 자동 오픈 명령 |
+|----|---------------|----------------|
+| macOS | `/tmp` | `open` |
+| Linux | `/tmp` | `xdg-open` |
+| Windows | `%TEMP%` | `start` |
+
+Windows는 Claude Code 기본 셸인 Git Bash / MSYS 환경 가정. 순수 cmd / PowerShell 환경은 미검증.
 
 ## 디렉토리 구조
 

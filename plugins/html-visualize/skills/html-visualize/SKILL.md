@@ -7,23 +7,26 @@ description: 현재 대화 맥락의 task 내용을 시각적으로 이해하기
 
 현재 대화 맥락의 작업 내용을 **single-file HTML**로 시각화하여 임시 디렉토리에 저장하고 브라우저로 즉시 열어 사용자가 직관적으로 이해할 수 있게 한다.
 
-영구 저장이 아닌 **일회성 이해 보조 도구**다. macOS 기본 동작은 `/tmp/`에 저장하고 `open`으로 띄우는 것이며, `/tmp/`는 재부팅 후 3일이 지나면 자동 정리되므로 별도 cleanup이 필요 없다.
+영구 저장이 아닌 **일회성 이해 보조 도구**다. macOS / Linux / Windows를 자동으로 감지해 OS별 임시 디렉토리에 저장하고 그 OS의 기본 브라우저 오픈 명령을 사용한다.
 
-## 환경 세팅 (사용자별 override)
+## 환경 세팅
 
-기본 동작은 **macOS 환경 가정**. 필요하면 아래 환경변수로 override 가능. 평소 셸 설정(`~/.zshrc` 등)에 한 번만 export 해두면 된다.
+OS는 **자동 감지** (macOS / Linux / Windows). 필요하면 아래 환경변수로 override 가능. 평소 셸 설정(`~/.zshrc`, `~/.bashrc` 등)에 한 번만 export 해두면 된다.
 
 | 환경변수 | 기본값 | 설명 |
 |----------|--------|------|
-| `HTML_VISUALIZE_DIR` | `/tmp` | HTML 저장 디렉토리. 영구 보관을 원하면 `~/html-viz` 같은 경로로 변경. |
-| `HTML_VISUALIZE_AUTO_OPEN` | `1` | `0`으로 두면 브라우저 자동 오픈 생략하고 경로만 출력. |
+| `HTML_VISUALIZE_DIR` | OS별 temp dir (아래 표) | HTML 저장 디렉토리. 영구 보관하려면 `~/html-viz` 같은 경로로 변경. |
+| `HTML_VISUALIZE_AUTO_OPEN` | `1` | `0`이면 브라우저 자동 오픈 생략하고 경로만 출력. |
 
-**OS가 macOS가 아닌 경우** (Linux/Windows): 스킬은 macOS `open` 명령을 사용하므로, 해당 OS에 맞춰 쓰려면 이 SKILL.md를 fork해 명령 부분만 바꿔 쓰는 것을 권장 (Linux는 `xdg-open`, Windows는 `start`). 자동 OS 분기는 지원하지 않는다.
+### OS별 기본 동작
 
-세팅 동작 순서 (매 호출마다 Step 0에서 자동 수행):
-1. `echo $HTML_VISUALIZE_DIR` 실행 → 비어 있으면 `/tmp` 사용.
-2. `echo $HTML_VISUALIZE_AUTO_OPEN` 실행 → 비어 있거나 `1`이면 자동 오픈, `0`이면 경로만 출력.
-3. 저장 디렉토리가 존재하지 않으면 `mkdir -p` 후 진행.
+| OS | 기본 temp dir | 자동 오픈 명령 |
+|----|---------------|----------------|
+| macOS | `/tmp` | `open "<file>"` |
+| Linux | `/tmp` | `xdg-open "<file>"` |
+| Windows (Git Bash / MSYS) | `${TEMP:-${TMP:-/tmp}}` | `start "" "<file>"` |
+
+Windows는 Claude Code 기본 셸인 Git Bash / MSYS 가정. 순수 cmd/PowerShell 환경은 미검증.
 
 ## Input
 
@@ -39,9 +42,35 @@ description: 현재 대화 맥락의 task 내용을 시각적으로 이해하기
 
 > **중요**: 단계별로 TaskCreate로 등록하여 진행 추적할 것. 특히 콘텐츠 유형 판별과 템플릿 선택 단계는 빠뜨리지 말 것.
 
-### Step 0: 환경 변수 읽기
+### Step 0: OS 감지 및 환경 변수 읽기
 
-위 "환경 세팅" 섹션의 동작 순서대로 `HTML_VISUALIZE_DIR`, `HTML_VISUALIZE_AUTO_OPEN`을 읽고 이후 단계에서 사용할 값을 결정한다. 디렉토리가 없으면 `mkdir -p`.
+이후 모든 단계에서 사용할 `PLATFORM`, `VIZ_DIR`, `AUTO_OPEN`, `OPEN_CMD` 값을 결정한다.
+
+```bash
+# 1. OS 감지
+if [ "$OS" = "Windows_NT" ] || uname -s 2>/dev/null | grep -qE '^(MINGW|MSYS|CYGWIN)'; then
+  PLATFORM=windows
+  DEFAULT_DIR="${TEMP:-${TMP:-/tmp}}"
+  OPEN_CMD='start ""'
+elif [ "$(uname -s 2>/dev/null)" = "Darwin" ]; then
+  PLATFORM=macos
+  DEFAULT_DIR=/tmp
+  OPEN_CMD=open
+else
+  PLATFORM=linux
+  DEFAULT_DIR=/tmp
+  OPEN_CMD=xdg-open
+fi
+
+# 2. 사용자 override 적용
+VIZ_DIR="${HTML_VISUALIZE_DIR:-$DEFAULT_DIR}"
+AUTO_OPEN="${HTML_VISUALIZE_AUTO_OPEN:-1}"
+
+# 3. 디렉토리 보장
+mkdir -p "$VIZ_DIR"
+```
+
+이 값들을 이후 단계에서 그대로 사용한다.
 
 ### Step 1: 시각화 대상 결정
 
@@ -138,16 +167,21 @@ description: 현재 대화 맥락의 task 내용을 시각적으로 이해하기
 
 ### Step 4: 파일 저장
 
-- **경로**: `${HTML_VISUALIZE_DIR:-/tmp}/{slug}-{YYYYMMDD-HHMMSS}.html`
+- **경로**: `$VIZ_DIR/{slug}-{YYYYMMDD-HHMMSS}.html` (Step 0에서 결정된 디렉토리)
 - **slug 규칙**: 콘텐츠 핵심을 담은 kebab-case 영문 (한글 슬러그 금지 — URL 인코딩 회피). 최대 50자.
-- **예시**: `/tmp/html-vs-markdown-summary-20260512-143052.html`, `~/html-viz/auth-flow-diagram-20260512-143052.html`
+- **예시**:
+  - macOS/Linux: `/tmp/html-vs-markdown-summary-20260512-143052.html`
+  - Windows: `${TEMP}/html-vs-markdown-summary-20260512-143052.html` (보통 `C:/Users/<user>/AppData/Local/Temp/...`)
 
 ### Step 5: 브라우저 자동 오픈
 
-`HTML_VISUALIZE_AUTO_OPEN`이 `0`이 아니면 생성 직후 `open` 명령으로 macOS 기본 브라우저에서 자동으로 연다.
+`AUTO_OPEN`이 `0`이 아니면 생성 직후 Step 0에서 결정한 `OPEN_CMD`로 OS 기본 브라우저에서 자동으로 연다.
 
 ```bash
-open ${HTML_VISUALIZE_DIR:-/tmp}/{filename}.html
+# macOS:   open "$VIZ_DIR/<file>.html"
+# Linux:   xdg-open "$VIZ_DIR/<file>.html"
+# Windows: start "" "$VIZ_DIR/<file>.html"
+eval "$OPEN_CMD \"$VIZ_DIR/<file>.html\""
 ```
 
 `HTML_VISUALIZE_AUTO_OPEN=0`이면 오픈 생략하고 Step 6에서 경로만 출력한다.
@@ -158,7 +192,10 @@ open ${HTML_VISUALIZE_DIR:-/tmp}/{filename}.html
 - 생성된 파일 경로
 - 선택한 카테고리 (Thariq 20 중)
 - 시각화 대상 (어떤 부분을 변환했는지 한 줄)
-- 자동 정리 안내 (`/tmp` 기본일 때만 — "macOS가 3일 후 정리". 커스텀 디렉토리면 안내 생략)
+- 자동 정리 안내 (기본 temp dir 사용 시에만, 커스텀 디렉토리면 생략):
+  - macOS: "재부팅 후 3일 경과 시 자동 정리"
+  - Linux: "OS/배포판 정책에 따름 (대개 재부팅 시 정리)"
+  - Windows: "디스크 정리 도구로 명시적 정리 전까지 유지"
 
 ## 주의사항
 
